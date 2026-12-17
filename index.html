@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChessRange Research</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--tx:#e8eaf0;--mut:#9aa3b2;--win:#3ecf8e;--flop:#ef6b6b;--mid:#d9b44a;--acc:#6ea8fe}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+header{position:sticky;top:0;z-index:5;background:#0f1115ee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:10px 18px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+h1{font-size:16px;margin:0}nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:1px solid transparent;color:var(--mut);padding:6px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on{color:var(--tx);border-color:var(--line);background:var(--card)}
+main{padding:18px;max-width:1500px;margin:0 auto}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+select,input{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit}
+label{color:var(--mut);display:flex;gap:6px;align-items:center}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:500;cursor:pointer;white-space:nowrap;position:sticky;top:52px;background:var(--bg)}
+tr.click{cursor:pointer}tr.click:hover{background:var(--card)}tr.sel{background:var(--card)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.w{color:var(--win)}.f{color:var(--flop)}.m{color:var(--mid)}.mut{color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.v{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:block;color:var(--tx)}
+.v:hover{text-decoration:none;border-color:#465066}.v img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#000}
+.v .b{padding:8px 10px}.v .t{font-weight:600;font-size:13px;margin-bottom:4px}.v .s{color:var(--mut);font-size:12px}
+.pill{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:700;margin-right:6px}
+.pill.w{background:#12372a}.pill.f{background:#3d1b1b}.pill.m{background:#3a3115}.pill.n{background:#1c2c4a;color:var(--acc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:900px){.two{grid-template-columns:1fr}}
+h2{font-size:15px;margin:18px 0 10px}h3{font-size:13px;margin:0 0 8px}
+.note{color:var(--mut);font-size:12.5px;margin:6px 0 14px;max-width:900px}
+.bx{display:inline-block;height:8px;border-radius:4px;vertical-align:middle}
+.more{margin:14px 0;padding:8px 14px;background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:8px;cursor:pointer}
+</style></head><body>
+<header><h1>ChessRange Research</h1><nav id="nav"></nav><span class="mut" id="built"></span></header>
+<main id="main">Loading...</main>
+<script>
+const $=s=>document.querySelector(s),E=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtN=n=>n==null||n===''?'?':n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1).replace(/\.0$/,'')+'K':String(n);
+const pc=(a,b)=>b?(100*a/b).toFixed(0)+'%':'-';
+const S={tab:'week',ring:'chess',p12:true,fmt:null,subj:null,vid:{}};
+let META,CH,FM,SUBJ,WK,IDEAS;
+const get=async f=>(await fetch('data/'+f)).json();
+const vids=async r=>S.vid[r]||(S.vid[r]=await get('videos_'+r+'.json'));
+const V=a=>({id:a[0],stem:a[1],views:a[2],x:a[3],date:a[4],dur:a[5],title:a[6],fm:a[7],young:a[8],sj:a[9]||[]});
+const verdict=x=>x>=3?'w':x<1.5?'f':'m';
+const D365=new Date(Date.now()-365*864e5).toISOString().slice(0,10);
+function card(v,extra=''){const c=CH[v.stem]||{};const k=verdict(v.x);
+ return `<a class="v" target="_blank" href="https://www.youtube.com/watch?v=${v.id}"><img loading="lazy" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg"><div class="b"><div class="t">${esc(v.title)}</div><div class="s"><span class="pill ${k}">${(+v.x).toFixed(1)}x</span>${fmtN(v.views)} views${v.date?' · '+v.date:''}</div><div class="s">${esc(c.n||v.stem)} · ${fmtN(c.s)} subs${c.nc?' · <span class="pill n">NEW</span>':''}${c.j?' joined '+c.j.slice(0,7):''}</div>${extra}</div></a>`}
+function grid(list,cap=60){const id='g'+Math.random().toString(36).slice(2);setTimeout(()=>{const el=document.getElementById(id);if(!el)return;let n=0;const add=()=>{el.querySelector('.grid').insertAdjacentHTML('beforeend',list.slice(n,n+cap).map(v=>card(v)).join(''));n+=cap;const b=el.querySelector('.more');if(n>=list.length)b.style.display='none';else b.textContent=`Show more (${list.length-n} left)`};el.querySelector('.more').onclick=add;add()},0);
+ return `<div id="${id}"><div class="grid"></div><button class="more"></button></div>`}
+const ringSel=()=>`<label>Niche <select id="ring">${META.rings.map(r=>`<option value="${r.ring}" ${r.ring==S.ring?'selected':''}>${esc(r.label)} (${r.ch} channels)</option>`).join('')}</select></label>`;
+const p12Box=()=>`<label><input type="checkbox" id="p12" ${S.p12?'checked':''}> last 12 months only</label>`;
+function bind(){const r=$('#ring');if(r)r.onchange=()=>{S.ring=r.value;S.fmt=null;render()};const p=$('#p12');if(p)p.onchange=()=>{S.p12=p.checked;render()}}
+const TABS={week:'This week',new:'Newcomers',formats:'Title formats',subjects:'Chess subjects',outliers:'Outliers',ideas:'Ideas'};
+async function render(){
+ $('#nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button class="${k==S.tab?'on':''}" data-t="${k}">${v}</button>`).join('');
+ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;render()});
+ const m=$('#main');m.innerHTML='Loading...';m.innerHTML=await VIEW[S.tab]();bind();if(POST[S.tab])POST[S.tab]()}
+const POST={};
+const statRow=(o,base)=>{const n=S.p12?o.n12:o.n,w=S.p12?o.w12:o.w,f=S.p12?o.f12:o.f;const bn=S.p12?base.n12:base.n,bw=S.p12?base.w12:base.w;const wr=n?w/n:0,br=bn?bw/bn:0;return {n,w,f,wr,br,lift:br?wr/br:0}};
+function statTable(rows,base,keyName,sel){
+ const b=statRow(base,base);
+ let h=`<table><tr><th>${keyName}</th><th class="num">Uses</th><th class="num">Channels</th><th class="num">Wins (3x+)</th><th class="num">Flops (under 1.5x)</th><th class="num">Win rate</th><th>vs niche normal (${(b.wr*100).toFixed(0)}%)</th></tr>`;
+ rows.map(o=>({o,s:statRow(o,base)})).filter(r=>r.s.n>=5).sort((a,b)=>b.s.wr-a.s.wr).forEach(({o,s})=>{
+  const col=s.lift>=1.3?'var(--win)':s.lift<0.8?'var(--flop)':'var(--mid)';
+  h+=`<tr class="click ${o.key==sel?'sel':''}" data-k="${esc(o.key)}"><td>${esc(o.label)}${s.n<20?' <span class="mut">(small sample)</span>':''}</td><td class="num">${s.n}</td><td class="num">${S.p12?o.ch12:o.ch}</td><td class="num w">${s.w}</td><td class="num f">${s.f}</td><td class="num">${(s.wr*100).toFixed(0)}%</td><td><span class="bx" style="width:${Math.min(160,s.lift*50)}px;background:${col}"></span> ${s.lift.toFixed(1)}x</td></tr>`});
+ return h+'</table>'}
+function sideBySide(list,title){
+ const ok=list.filter(v=>!v.young&&(!S.p12||v.date>=D365));
+ const w=ok.filter(v=>v.x>=3).sort((a,b)=>b.x-a.x),f=ok.filter(v=>v.x<1.5).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ return `<h2>${esc(title)}: ${w.length} winners, ${f.length} flops${S.p12?' (last 12 months)':''}</h2><div class="two"><div><h3 class="w">Winners (3x or more of the channel's normal)</h3>${grid(w,24)}</div><div><h3 class="f">Flops (under 1.5x), newest first</h3>${grid(f,24)}</div></div>`}
+const VIEW={
+ async week(){const nc=WK.new_channels||[],ri=WK.rising||[];
+  let h=`<p class="note">Every Monday the scan checks every watched channel for new videos and searches every seed term for this month's uploads from channels we have never seen. Last scans: ${WK.scans.slice(-4).join(', ')||'none yet'}.</p>`;
+  h+=`<h2>New videos beating their channel's normal (${ri.length})</h2>`;
+  h+=ri.length?grid(ri.sort((a,b)=>b.x-a.x).map(r=>({id:r.id,stem:r.channel,views:+r.views,x:+r.x,date:r.scan_date,title:r.title})),48):'<p class="mut">No scan results yet.</p>';
+  h+=`<h2>New channels found by search (${nc.length})</h2>`;
+  h+=grid(nc.sort((a,b)=>(+b.hit_roll_x||0)-(+a.hit_roll_x||0)).map(r=>({id:r.hit_id,stem:r.stem,views:+r.hit_views,x:+r.hit_roll_x||0,date:r.scan_date,title:r.hit_title})),48);return h},
+ async new(){const rows=Object.entries(CH).filter(([k,c])=>c.nc&&!c.x&&c.r==S.ring&&c.b&&c.b[1]>=3).sort((a,b)=>(b[1].rw-a[1].rw)||(b[1].b[2]-a[1].b[2]));
+  let h=`<div class="bar">${ringSel()}</div><p class="note">Newcomers: channel joined YouTube in the last 2 years, or has 40 or fewer long videos, and has at least one video at 3x its own normal. Sorted by wins in the last 4 months, then by biggest video. ${rows.length} channels.</p><table><tr><th>Channel</th><th class="num">Subs</th><th>Joined</th><th class="num">Long videos</th><th class="num">Normal views</th><th class="num">Wins, last 4 months</th><th>Biggest video</th></tr>`;
+  rows.slice(0,300).forEach(([k,c])=>{h+=`<tr><td><a target="_blank" href="https://www.youtube.com/@${k}/videos">${esc(c.n)}</a></td><td class="num">${fmtN(c.s)}</td><td>${c.j||'?'}</td><td class="num">${c.nl}</td><td class="num">${fmtN(Math.round(c.m))}</td><td class="num">${c.rn?c.rw+' of '+c.rn:'-'}</td><td><a target="_blank" href="https://www.youtube.com/watch?v=${c.b[0]}">${fmtN(c.b[2])} views, ${c.b[1].toFixed(0)}x</a></td></tr>`});
+  return h+'</table>'},
+ async formats(){const base=META.rings.find(r=>r.ring==S.ring);const rows=FM.filter(f=>f.ring==S.ring).map(f=>({...f,key:f.fmt}));
+  let h=`<div class="bar">${ringSel()}${p12Box()}</div><p class="note">Each title format, counted over every video that uses it in this niche, winners and flops. Click a row to see its winners and flops side by side. A format only counts as proven here when it wins on several channels. Videos younger than 21 days are not counted.${S.p12?'':' In all-time view, very common formats list only their winners and last-12-month videos.'}</p>`;
+  h+=statTable(rows,base,'Title format',S.fmt);
+  if(S.fmt){const vs=(await vids(S.ring)).map(V).filter(v=>v.fm.includes(S.fmt));h+=sideBySide(vs,META.labels[S.fmt]||S.fmt)}
+  return h},
+ async subjects(){const base=META.rings.find(r=>r.ring=='chess');const rows=SUBJ.map(s=>({...s,key:s.subject,label:s.subject}));
+  let h=`<div class="bar">${p12Box()}</div><p class="note">Chess only. What the video is about, counted over every chess video in the data. Click a row for winners and flops.</p>`;
+  h+=statTable(rows,base,'Subject',S.subj);
+  if(S.subj){const vs=(await vids('chess')).map(V).filter(v=>v.sj.includes(S.subj));h+=sideBySide(vs,S.subj)}
+  return h},
+ async outliers(){const all=(await vids(S.ring)).map(V);const q=S.q||'',minx=S.minx||5,size=S.size||'any';
+  const sz=c=>{const s=c&&c.s;return s==null?'?':s<1e4?'s':s<1e5?'m':s<1e6?'l':'xl'};
+  const list=all.filter(v=>v.x>=minx&&!v.young&&(!S.p12||v.date>=D365)&&(size=='any'||(size=='new'?(CH[v.stem]||{}).nc:sz(CH[v.stem])==size))&&(!q||v.title.toLowerCase().includes(q.toLowerCase()))).sort((a,b)=>S.sort=='views'?b.views-a.views:S.sort=='date'?(b.date||'').localeCompare(a.date||''):b.x-a.x);
+  return `<div class="bar">${ringSel()}${p12Box()}<label>Min multiple <select id="minx">${[3,5,10,20,50].map(x=>`<option ${x==minx?'selected':''}>${x}</option>`).join('')}</select></label><label>Channel <select id="size">${[['any','any size'],['new','newcomers only'],['s','under 10K subs'],['m','10K to 100K'],['l','100K to 1M'],['xl','over 1M']].map(([k,l])=>`<option value="${k}" ${k==size?'selected':''}>${l}</option>`).join('')}</select></label><label>Sort <select id="sort">${[['x','multiple'],['views','views'],['date','newest']].map(([k,l])=>`<option value="${k}" ${k==(S.sort||'x')?'selected':''}>${l}</option>`).join('')}</select></label><input id="q" placeholder="word in title" value="${esc(q)}"></div><p class="note">${list.length} videos. Multiple = views divided by the normal of the videos around it on the same channel.</p>${grid(list,60)}`},
+ async ideas(){if(!IDEAS.length)return '<p class="mut">No ideas logged.</p>';const cols=Object.keys(IDEAS[0]);const link=s=>esc(s).replace(/(https?:\/\/[^\s)]+)/g,'<a target="_blank" href="$1">$1</a>');
+  return `<p class="note">The idea log. Each idea lists the evidence it rests on and its status.</p><table><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>${IDEAS.map(r=>`<tr>${cols.map(c=>`<td>${link(r[c])}</td>`).join('')}</tr>`).join('')}</table>`}
+};
+POST.formats=()=>document.querySelectorAll('tr.click').forEach(t=>t.onclick=()=>{S.fmt=t.dataset.k;render()});
+POST.subjects=()=>document.querySelectorAll('tr.click').forEach(t=>t.onclick=()=>{S.subj=t.dataset.k;render()});
+POST.outliers=()=>{for(const k of['minx','size','sort'])$('#'+k).onchange=e=>{S[k]=k=='minx'?+e.target.value:e.target.value;render()};$('#q').onchange=e=>{S.q=e.target.value;render()}};
+(async()=>{[META,CH,FM,SUBJ,WK,IDEAS]=await Promise.all(['meta','channels','formats','subjects','weekly','ideas'].map(f=>get(f+'.json')));$('#built').textContent='data built '+META.built;render()})();
+</script></body></html>
